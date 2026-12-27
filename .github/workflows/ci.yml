@@ -28,16 +28,9 @@ jobs:
           cache: true
       - name: Verify release metadata
         run: |
-          test "$(jq -er .pluginVersion compatibility.json)" = "$(cat VERSION)"
-          test "$(jq -er .pluginAbiRelease compatibility.json)" = plugin-abi-release.json
-          grep -Fq "Version:       \"$(cat VERSION)\"" node.go
-          jq -e '
-            (.abi_id | test("^abi-[0-9a-f]{64}$")) and
-            (.lock_digest | test("^sha256:[0-9a-f]{64}$")) and
-            (.packaging_revision | test("^[0-9a-f]{40}$")) and
-            (.sdk | test("^ghcr\\.io/killbus/rulego-plugin-sdk@sha256:[0-9a-f]{64}$")) and
-            (.runtime | test("^ghcr\\.io/killbus/rulego-server@sha256:[0-9a-f]{64}$"))
-          ' plugin-abi-release.json
+          set -euo pipefail
+          python3 tests/plugin_contract.py metadata
+          python3 -B -m unittest discover -s tests -p 'test_*.py'
           jq -e . examples/resource-origin/chain.json >/dev/null
       - run: go mod download
       - name: Formatting
@@ -67,17 +60,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = "${{ matrix.machine }}"
-          jq -e '
-            (.abi_id | test("^abi-[0-9a-f]{64}$")) and
-            (.lock_digest | test("^sha256:[0-9a-f]{64}$")) and
-            (.sdk | test("@sha256:[0-9a-f]{64}$")) and
-            (.runtime | test("@sha256:[0-9a-f]{64}$"))
-          ' plugin/plugin-abi-release.json
           {
-            echo "SDK_REF=$(jq -er .sdk plugin/plugin-abi-release.json)"
-            echo "RUNTIME_REF=$(jq -er .runtime plugin/plugin-abi-release.json)"
-            echo "ABI_ID=$(jq -er .abi_id plugin/plugin-abi-release.json)"
-            echo "LOCK_DIGEST=$(jq -er .lock_digest plugin/plugin-abi-release.json)"
+            python3 plugin/tests/plugin_contract.py env
             echo "PLUGIN_ARTIFACT=resource-origin-rulego-v$(cat plugin/VERSION)-linux-${{ matrix.arch }}.so"
           } >> "$GITHUB_ENV"
       - name: Pull pinned SDK with bounded retry
@@ -101,12 +85,8 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --check "$PLUGIN_ARTIFACT.sha256"
-          plugin_sha256=$(sha256sum "$PLUGIN_ARTIFACT" | awk '{print $1}')
-          jq -e --arg abi "$ABI_ID" --arg lock "$LOCK_DIGEST" \
-            --arg platform "linux/${{ matrix.arch }}" --arg sha "$plugin_sha256" '
-              .abi_id == $abi and .lock_digest == $lock and
-              .platform == $platform and .plugin_sha256 == $sha
-            ' "$PLUGIN_ARTIFACT.abi.json"
+          python3 ../tests/plugin_contract.py sidecar \
+            --plugin "$PLUGIN_ARTIFACT" --platform "linux/${{ matrix.arch }}"
       - name: Pull pinned runtime with bounded retry
         run: |
           set -euo pipefail
@@ -115,7 +95,7 @@ jobs:
             test "$attempt" -lt 4
             sleep $((2 ** attempt))
           done
-          test "$(docker image inspect --format '{{ index .Config.Labels "io.rulego.server.release" }}' "$RUNTIME_REF")" = "$(jq -er .rulegoRelease plugin/compatibility.json)"
+          python3 plugin/tests/plugin_contract.py runtime --platform "linux/${{ matrix.arch }}"
       - name: Smoke-load plugin with pinned runtime
         run: |
           set -euo pipefail
