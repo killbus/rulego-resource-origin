@@ -2,7 +2,6 @@
 """Exercise a candidate plugin in its pinned Linux runtime using disposable data."""
 
 import argparse
-import hashlib
 import http.client
 import http.server
 import io
@@ -19,6 +18,8 @@ import threading
 import time
 import uuid
 
+from plugin_contract import inspect_runtime, read_release, runtime_ref, verify_sidecar
+
 
 def docker(*args, data=None):
     return subprocess.run(
@@ -33,16 +34,12 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     plugin = args.plugin.resolve(strict=True)
-    release = json.loads((root / 'plugin-abi-release.json').read_text())
-    runtime = release['runtime']
-    assert re.fullmatch(r'ghcr.io/killbus/rulego-server@sha256:[0-9a-f]{64}', runtime)
-    digest = hashlib.sha256(plugin.read_bytes()).hexdigest()
-    sidecar = json.loads(Path(str(plugin) + '.abi.json').read_text())
-    assert sidecar['plugin_sha256'] == digest
-    assert sidecar['abi_id'] == release['abi_id']
-    assert sidecar['lock_digest'] == release['lock_digest']
+    release = read_release()
+    runtime = runtime_ref(release)
+    sidecar = verify_sidecar(plugin, release)
+    digest = sidecar['plugin_sha256']
     platform = sidecar['platform']
-    assert platform in ('linux/amd64', 'linux/arm64')
+    inspect_runtime(release, platform)
     docker('version')
     (root / 'tmp').mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='origin-http-', dir=root / 'tmp'))

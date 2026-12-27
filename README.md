@@ -15,6 +15,13 @@ RuleGo. Release artifacts are built and smoke-loaded with the immutable SDK and
 runtime in [`plugin-abi-release.json`](plugin-abi-release.json); ad-hoc Go
 plugin builds are not deployment-compatible evidence.
 
+For current host publication records, CI selects `runtime.plugin` and verifies
+the binary sidecar's `abi_manifest_digest` against the record and the runtime's
+actual embedded ABI manifest. The record's `lock_digest` identifies release
+provenance separately. Legacy records retain their scalar runtime and matching
+sidecar `lock_digest` checks. The same repository-owned contract verifier runs
+before the real HTTP lifecycle test on both native architectures.
+
 Expose only the ready directory through RuleGo server configuration:
 
 ```ini
