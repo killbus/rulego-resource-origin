@@ -46,7 +46,7 @@ func (*resourceOriginNode) Def() types.ComponentForm {
 		Category:      "storage",
 		Label:         "resource origin",
 		Desc:          "Publish lifecycle-bound transformation outputs through RuleGo static mapping",
-		Version:       "0.2.2",
+		Version:       "0.2.3",
 		ComponentKind: types.ComponentKindNative,
 		RelationTypes: &relations,
 	}
